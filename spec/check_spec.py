@@ -1,29 +1,20 @@
-"""Phase 1 / step 1: do the spec's product numbers add up to its headline claims?"""
+"""Phase 1: do the product numbers add up to the headline claims?"""
+from products import PRODUCTS, TARGETS
 
-# name, price, cost, weight_kg, revenue_share, refund_rate
-PRODUCTS = [
-    ("Maceta Terracota L",   34.0, 14.0, 3.4, 0.18, 0.12),
-    ("Maceta Terracota S",   16.0,  6.0, 1.1, 0.07, 0.04),
-    ("Taza Esmaltada (x2)",  28.0,  7.0, 0.9, 0.14, 0.02),
-    ("Bol Desayuno (x2)",    30.0,  8.5, 1.2, 0.11, 0.03),
-    ("Plato Llano (x4)",     64.0, 22.0, 4.8, 0.08, 0.09),
-    ("Jarron Alto",          48.0, 15.0, 2.2, 0.08, 0.10),
-    ("Jarra de Agua",        36.0, 11.0, 1.4, 0.07, 0.04),
-    ("Portavelas",           14.0,  3.5, 0.4, 0.08, 0.01),
-    ("Bandeja Servir",       42.0, 13.0, 2.0, 0.07, 0.05),
-    ("Set Regalo",           39.0, 10.0, 1.3, 0.12, 0.02),
+share_sum = sum(p.rev_share for p in PRODUCTS)
+sheet = sum((p.price - p.cost) / p.price * p.rev_share for p in PRODUCTS)
+refund = sum(p.refund_rate * p.rev_share for p in PRODUCTS)
+
+checks = [
+    ("revenue shares sum to 100%", share_sum, (1.0, 1e-9)),
+    ("sheet margin", sheet, TARGETS["sheet_margin"]),
+    ("refund rate", refund, TARGETS["refund_rate"]),
 ]
 
-assert abs(sum(p[4] for p in PRODUCTS) - 1.0) < 1e-9, "revenue shares must sum to 1"
+ok_all = True
+for label, value, (target, tol) in checks:
+    ok = abs(value - target) <= tol
+    ok_all &= ok
+    print(f"{label:<28}{value:>7.1%}  target {target:.1%} ±{tol:.1%}  {'OK' if ok else 'FAIL'}")
 
-print(f"{'product':<22}{'sheet margin':>13}")
-sheet = 0.0
-refund = 0.0
-for name, price, cost, kg, share, ref in PRODUCTS:
-    m = (price - cost) / price
-    sheet += m * share
-    refund += ref * share
-    print(f"{name:<22}{m:>12.1%}")
-
-print(f"\nrevenue-weighted sheet margin : {sheet:.1%}   (spec says ~54%)")
-print(f"revenue-weighted refund rate  : {refund:.1%}   (spec says ~4%)")
+raise SystemExit(0 if ok_all else 1)
