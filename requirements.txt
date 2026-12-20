@@ -1,0 +1,8 @@
+duckdb
+pandas
+numpy
+faker
+dbt-duckdb
+streamlit
+plotly
+pyarrow
