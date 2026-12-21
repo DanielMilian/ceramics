@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "spec"))
-from products import PRODUCTS  # noqa: E402
+from products import AD_PCT_OF_REVENUE, AD_SHARE, CHANNEL_SHARE, PRODUCTS  # noqa: E402
 
 SEED = 42
 START, END = date(2025, 6, 1), date(2026, 11, 30)
@@ -287,6 +287,67 @@ def export_stripe(orders_df, refunds_df, rng, out_dir=RAW_DIR):
     print(f"charges booked in a different month in UTC than in Madrid: {(month_local != month_utc).sum()}")
     return ev
 
+# ---------- step 2.6: COGS sheet + ad platforms ----------
+# What Marta's hand-kept sheet says. The 3 planted problems: a missing cost, an extra-zero typo,
+# and a decimal COMMA stored as text. Also: names are typed by hand, and nothing was updated in 2025.
+SHEET_NAME = {"MUG-2": "taza esmaltada (x2)", "VAS-H": "Jarron Alto "}   # lowercase / trailing space
+SHEET_COST = {"PLA-4": "", "JUG-W": "110", "BWL-2": "8,5"}
+SHEET_NOTE = {"PLA-4": "pending new quote"}
+SHEET_UPDATED = ["2025-01-14", "2025-01-14", "2025-02-03", "2025-02-03", "2025-02-20",
+                 "2025-02-20", "2025-03-09", "2025-03-09", "2025-03-30", "2025-03-30"]
+CPM_EUR = {"meta": 9.0, "google": 6.0}      # cost per 1000 impressions
+CTR = {"meta": 0.012, "google": 0.040}
+
+
+def export_cogs_sheet(out_dir=RAW_DIR):
+    rows = [{"product": SHEET_NAME.get(p.sku, p.name),
+             "unit_cost_eur": SHEET_COST.get(p.sku, f"{p.cost:g}"),
+             "last_updated": SHEET_UPDATED[i], "notes": SHEET_NOTE.get(p.sku, "")}
+            for i, p in enumerate(PRODUCTS)]
+    pd.DataFrame(rows).to_csv(out_dir / "gsheet_product_costs.csv", index=False)
+    print(f"wrote gsheet_product_costs.csv: {len(rows)} products (3 with a missing/typo'd cost)")
+
+
+def export_ads(orders_df, rng, out_dir=RAW_DIR):
+    local = pd.to_datetime(orders_df["created_at"].str[:10])               # Madrid order date
+    days = pd.date_range(START, END, freq="D")
+    n_orders = local.value_counts().reindex(days, fill_value=0).to_numpy()
+    revenue_m = orders_df.groupby(local.dt.to_period("M"))["subtotal"].sum()
+    budget_m = revenue_m * AD_PCT_OF_REVENUE                              # monthly ad budget
+
+    parts = []
+    for ch in CHANNEL_SHARE:
+        for p in PRODUCTS:   # one campaign per product and channel; names carry no SKU
+            w = (n_orders + 1) * rng.lognormal(0, 0.25, size=len(days))   # spend follows demand, with noise
+            parts.append(pd.DataFrame({"date": days, "channel": ch, "sku": p.sku,
+                                       "campaign": p.name.split(" (")[0], "w": w}))
+    ad = pd.concat(parts, ignore_index=True)
+    ad["month"] = ad["date"].dt.to_period("M")
+    ad["w"] = ad["w"] / ad.groupby(["month", "sku", "channel"])["w"].transform("sum")
+    ad["spend"] = (ad["month"].map(budget_m) * ad["channel"].map(CHANNEL_SHARE)
+                   * ad["sku"].map(AD_SHARE) * ad["w"])
+    ad["impressions"] = (ad["spend"] / ad["channel"].map(CPM_EUR) * 1000
+                         * rng.lognormal(0, 0.1, size=len(ad))).round().astype(int)
+    ad["clicks"] = rng.binomial(ad["impressions"].to_numpy(), ad["channel"].map(CTR).to_numpy())
+    ad["date"] = ad["date"].dt.strftime("%Y-%m-%d")
+
+    meta = ad[ad["channel"] == "meta"].sort_values(["date", "campaign"])
+    pd.DataFrame({"date": meta["date"], "campaign_name": "Prospecting - " + meta["campaign"],
+                  "amount_spent_eur": meta["spend"].round(2), "impressions": meta["impressions"],
+                  "link_clicks": meta["clicks"]}).to_csv(out_dir / "meta_ads_daily.csv", index=False)
+    goog = ad[ad["channel"] == "google"].sort_values(["date", "campaign"])
+    pd.DataFrame({"day": goog["date"], "campaign": "Shopping - " + goog["campaign"],
+                  "cost_micros": (goog["spend"] * 1e6).round().astype("int64"), "impressions": goog["impressions"],
+                  "clicks": goog["clicks"]}).to_csv(out_dir / "google_ads_daily.csv", index=False)
+
+    total = ad["spend"].sum()
+    by_m = ad.groupby("month")["spend"].sum()
+    print(f"wrote meta_ads_daily.csv + google_ads_daily.csv: {len(meta)} + {len(goog)} rows")
+    print(f"ad spend EUR {total:,.0f} = {total / orders_df['subtotal'].sum():.1%} of merchandise | "
+          f"meta {ad[ad['channel'] == 'meta']['spend'].sum() / total:.0%} / google {ad[ad['channel'] == 'google']['spend'].sum() / total:.0%}")
+    print(f"monthly ad spend: avg EUR {by_m.mean():,.0f} | Aug 2025 EUR {by_m[pd.Period('2025-08')]:,.0f} | "
+          f"Dec 2025 EUR {by_m[pd.Period('2025-12')]:,.0f}")
+
 if __name__ == "__main__":
     rngs = make_rngs(SEED)
     daily = daily_orders(rngs["calendar"])
@@ -296,3 +357,5 @@ if __name__ == "__main__":
     orders_df, items_df = export_raw(customers, orders, rngs["export"])
     refunds_df = export_refunds(orders_df, items_df, rngs["refunds"])
     export_stripe(orders_df, refunds_df, rngs["payments"])
+    export_cogs_sheet()
+    export_ads(orders_df, rngs["ads"])

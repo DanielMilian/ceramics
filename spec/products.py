@@ -31,3 +31,12 @@ TARGETS = {
     "sheet_margin": (0.69, 0.01),
     "refund_rate": (0.055, 0.005),
 }
+
+
+# --- advertising ---
+AD_PCT_OF_REVENUE = 0.169                      # monthly ad budget = 16.9% of merchandise revenue
+CHANNEL_SHARE = {"meta": 0.65, "google": 0.35}
+AD_SHARE = {                                   # share of the ad budget per SKU (sums to 1)
+    "PLT-L": 0.29, "PLT-S": 0.07, "MUG-2": 0.08, "BWL-2": 0.09, "PLA-4": 0.08,
+    "VAS-H": 0.09, "JUG-W": 0.08, "CND-1": 0.05, "TRY-S": 0.08, "GFT-1": 0.09,
+}

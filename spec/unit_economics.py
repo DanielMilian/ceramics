@@ -2,7 +2,7 @@
 
 Per-unit approximation (1 unit = 1 order). The generator will do it per real order.
 """
-from products import PRODUCTS
+from products import PRODUCTS, AD_SHARE
 
 # --- assumptions ---
 FREE_SHIP_OVER = 45.0
@@ -15,10 +15,7 @@ STRIPE_PCT, STRIPE_FIXED = 0.015, 0.25
 UNITS_PER_ORDER = 1.2          # fixed Stripe fee is shared across units in an order
 MONTH_REVENUE = 18_900.0
 MONTH_ADS = 3_200.0
-AD_SHARE = {                   # share of the monthly ad budget per SKU (sums to 1)
-    "PLT-L": 0.29, "PLT-S": 0.07, "MUG-2": 0.08, "BWL-2": 0.09, "PLA-4": 0.08,
-    "VAS-H": 0.09, "JUG-W": 0.08, "CND-1": 0.05, "TRY-S": 0.08, "GFT-1": 0.09,
-}
+
 assert abs(sum(AD_SHARE.values()) - 1) < 1e-9
 
 
