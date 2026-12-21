@@ -180,6 +180,44 @@ def export_raw(customers, orders, rng, out_dir=RAW_DIR):
           f" | free-shipping orders {(orders_df['shipping_charged'] == 0).mean():.0%}")
     return orders_df, items_df
 
+# ---------- step 2.4: Shopify refunds ----------
+EXPORT_CUTOFF = pd.Timestamp(END.year, END.month, END.day, 23, 59, 59, tz=TZ.key)  # "as of" date of the export
+FRAGILE = {"PLT-L", "PLT-S", "PLA-4", "VAS-H", "JUG-W", "TRY-S"}
+
+
+def export_refunds(orders_df, items_df, rng, out_dir=RAW_DIR):
+    rate = {p.sku: p.refund_rate for p in PRODUCTS}
+    it = items_df.merge(orders_df[["order_id", "created_at"]], on="order_id")
+    # each unit in a line is refunded independently with the product's refund rate
+    it["refunded_qty"] = rng.binomial(it["quantity"].to_numpy(), it["sku"].map(rate).to_numpy())
+    ref = it[it["refunded_qty"] > 0].copy()
+
+    delay = pd.to_timedelta(rng.integers(3 * 86400, 21 * 86400, size=len(ref)), unit="s")
+    ref["ts"] = pd.to_datetime(ref["created_at"], utc=True).dt.tz_convert(TZ.key) + delay
+    n_total = len(ref)
+    ref = ref[ref["ts"] <= EXPORT_CUTOFF].copy()          # refunds after the export date don't exist yet
+    n_late = n_total - len(ref)
+
+    u, fragile = rng.random(len(ref)), ref["sku"].isin(FRAGILE).to_numpy()
+    ref["reason"] = np.where(u < np.where(fragile, 0.85, 0.40), "damaged_in_transit",
+                    np.where(u < np.where(fragile, 0.95, 0.80), "changed_mind", "not_as_described"))
+    ref["amount"] = (ref["refunded_qty"] * ref["unit_price"]).round(2)
+    ref = ref.sort_values("ts").reset_index(drop=True)
+    ref["refund_id"] = ref.index + 1
+    ref["created_at"] = [t.isoformat() for t in ref["ts"]]
+    out = ref.drop(columns="quantity").rename(columns={"refunded_qty": "quantity"})[
+        ["refund_id", "order_id", "line_item_id", "sku", "quantity", "amount", "reason", "created_at"]]
+    out.to_csv(out_dir / "shopify_refunds.csv", index=False)
+
+    sold = items_df.groupby("sku")["quantity"].sum()
+    got = out.groupby("sku")["quantity"].sum().reindex(sold.index).fillna(0)
+    print(f"wrote shopify_refunds.csv: {len(out)} refunds, EUR {out['amount'].sum():,.0f} "
+          f"= {out['amount'].sum() / orders_df['subtotal'].sum():.1%} of merchandise "
+          f"({n_late} dropped: after export date)")
+    print("unit refund rate by product (target in brackets):")
+    for p in PRODUCTS:
+        print(f"  {p.sku:<6}{got[p.sku] / sold[p.sku]:>6.1%}  [{p.refund_rate:.0%}]")
+    return out
 
 if __name__ == "__main__":
     rngs = make_rngs(SEED)
@@ -187,4 +225,5 @@ if __name__ == "__main__":
     customers, orders = simulate(daily, rngs["customers"], rngs["orders"])
     if "--report" in sys.argv:
         report_22(customers, orders)
-    export_raw(customers, orders, rngs["export"])
+    orders_df, items_df = export_raw(customers, orders, rngs["export"])
+    export_refunds(orders_df, items_df, rngs["refunds"])
