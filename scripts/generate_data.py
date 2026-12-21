@@ -5,8 +5,10 @@ Step 2.2: customers + orders + baskets (who buys what, when).
 """
 import heapq
 import sys
-from datetime import date, timedelta
+from collections import Counter
+from datetime import date, timedelta, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -22,7 +24,7 @@ WEEKDAY_MULT = [1.0, 1.0, 1.0, 1.0, 1.0, 1.1, 1.2]   # Mon..Sun
 
 # One independent random stream per table: adding a draw to one table
 # never changes the data of the others (reproducibility).
-STREAMS = ["calendar", "customers", "orders", "refunds", "payments", "costs", "ads", "carrier"]
+STREAMS = ["calendar", "customers", "orders", "refunds", "payments", "costs", "ads", "carrier", "export"]
 
 
 def make_rngs(seed: int) -> dict:
@@ -122,9 +124,67 @@ def report_22(customers, orders):
         print(f"  {p.sku:<6}{share[p.sku]:>6.1%}  [{p.rev_share:.0%}]")
     print("\ncountry mix:", {str(k): round(float(v), 3) for k, v in customers["country"].value_counts(normalize=True).items()})
 
+# ---------- step 2.3: Shopify-style raw CSVs ----------
+RAW_DIR = Path(__file__).resolve().parents[1] / "data" / "raw"
+TZ = ZoneInfo("Europe/Madrid")
+EU_OTHER = ["IT", "NL", "PT", "BE", "AT", "IE", "PL"]   # real countries behind the "EU" group
+FREE_SHIP_OVER, SHIP_FEE = 45.0, 5.90
+# order-hour weights, 00..23 (evening peak; 02-03h = 0 on purpose: avoids DST edge cases)
+HOUR_W = np.array([0.8, 0.4, 0, 0, 0.2, 0.3, 0.8, 1.5, 2.5, 3.5, 4, 4.2,
+                   4.5, 4.5, 4, 3.5, 3.5, 3.8, 4.2, 5, 5.5, 5.5, 4.5, 2.5])
+
+
+def export_raw(customers, orders, rng, out_dir=RAW_DIR):
+    out_dir.mkdir(parents=True, exist_ok=True)
+    by_sku = {p.sku: p for p in PRODUCTS}
+
+    cust = customers.copy()
+    cust["country"] = cust["country"].astype(str)
+    eu = cust["country"] == "EU"
+    cust.loc[eu, "country"] = rng.choice(EU_OTHER, size=int(eu.sum()))
+    cust["email"] = "customer" + cust["customer_id"].astype(str) + "@example.com"
+    country_of = cust.set_index("customer_id")["country"]
+
+    n = len(orders)
+    hours = rng.choice(24, size=n, p=HOUR_W / HOUR_W.sum())
+    mins, secs = rng.integers(0, 60, size=n), rng.integers(0, 60, size=n)
+
+    order_rows, item_rows, line_no = [], [], 1
+    for i, o in enumerate(orders.itertuples()):
+        d = o.order_date
+        ts = datetime(d.year, d.month, d.day, int(hours[i]), int(mins[i]), int(secs[i]), tzinfo=TZ)
+        subtotal = 0.0
+        for sku, qty in sorted(Counter(o.skus).items()):
+            p = by_sku[sku]
+            line_total = round(p.price * qty, 2)
+            subtotal += line_total
+            item_rows.append({"line_item_id": line_no, "order_id": o.order_id, "sku": sku,
+                              "title": p.name, "quantity": qty, "unit_price": p.price,
+                              "line_total": line_total})
+            line_no += 1
+        subtotal = round(subtotal, 2)
+        shipping = 0.0 if subtotal >= FREE_SHIP_OVER else SHIP_FEE
+        order_rows.append({"order_id": o.order_id, "order_name": f"#{o.order_id}",
+                           "customer_id": o.customer_id, "created_at": ts.isoformat(),
+                           "shipping_country": country_of[o.customer_id], "currency": "EUR",
+                           "subtotal": subtotal, "shipping_charged": shipping,
+                           "total": round(subtotal + shipping, 2)})
+
+    orders_df, items_df = pd.DataFrame(order_rows), pd.DataFrame(item_rows)
+    cust[["customer_id", "email", "country", "first_order_date"]].rename(
+        columns={"first_order_date": "created_date"}).to_csv(out_dir / "shopify_customers.csv", index=False)
+    orders_df.to_csv(out_dir / "shopify_orders.csv", index=False)
+    items_df.to_csv(out_dir / "shopify_order_items.csv", index=False)
+    print(f"wrote {out_dir}/: customers {len(cust)}, orders {len(orders_df)}, order_items {len(items_df)}")
+    print(f"merchandise EUR {orders_df['subtotal'].sum():,.0f} | shipping charged EUR {orders_df['shipping_charged'].sum():,.0f}"
+          f" | free-shipping orders {(orders_df['shipping_charged'] == 0).mean():.0%}")
+    return orders_df, items_df
+
 
 if __name__ == "__main__":
     rngs = make_rngs(SEED)
     daily = daily_orders(rngs["calendar"])
     customers, orders = simulate(daily, rngs["customers"], rngs["orders"])
-    report_22(customers, orders)
+    if "--report" in sys.argv:
+        report_22(customers, orders)
+    export_raw(customers, orders, rngs["export"])
