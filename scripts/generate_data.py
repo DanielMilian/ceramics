@@ -219,6 +219,74 @@ def export_refunds(orders_df, items_df, rng, out_dir=RAW_DIR):
         print(f"  {p.sku:<6}{got[p.sku] / sold[p.sku]:>6.1%}  [{p.refund_rate:.0%}]")
     return out
 
+# ---------- step 2.5: Stripe export ----------
+STRIPE_PCT, STRIPE_FIXED_CENTS = 0.015, 25
+P_NO_PAYMENT = 0.003       # orders paid outside Stripe (bank transfer...) -> order without charge
+P_DUPLICATE = 0.01         # webhook replays: same charge_id, NEW event_id, a few seconds later
+N_ORPHAN_CHARGES = 15      # charges with no Shopify order (manual charges, deleted orders)
+ALNUM = np.array(list("abcdefghijklmnopqrstuvwxyz0123456789"))
+
+
+def fake_ids(rng, prefix, n):
+    chars = ALNUM[rng.integers(0, len(ALNUM), size=(n, 24))]
+    return [prefix + "".join(row) for row in chars]
+
+
+def export_stripe(orders_df, refunds_df, rng, out_dir=RAW_DIR):
+    pay = orders_df[rng.random(len(orders_df)) >= P_NO_PAYMENT].reset_index(drop=True)
+    n_unpaid = len(orders_df) - len(pay)
+
+    # charges: paid a few seconds after the order; Stripe works in UTC and in CENTS
+    created = pd.to_datetime(pay["created_at"], utc=True) + pd.to_timedelta(rng.integers(5, 90, size=len(pay)), unit="s")
+    amount = (pay["total"] * 100).round().astype(int)
+    charges = pd.DataFrame({"charge_id": fake_ids(rng, "ch_", len(pay)), "type": "charge", "created": created,
+                            "amount_cents": amount,
+                            "fee_cents": (amount * STRIPE_PCT + STRIPE_FIXED_CENTS).round().astype(int),
+                            "description": "Order " + pay["order_name"]})
+
+    # orphan charges: no matching Shopify order (10 with an unknown order number, 5 with no description)
+    span = int((pd.Timestamp(END, tz="UTC") - pd.Timestamp(START, tz="UTC")).total_seconds())
+    o_amount = rng.integers(2000, 12000, size=N_ORPHAN_CHARGES)
+    orphans = pd.DataFrame({
+        "charge_id": fake_ids(rng, "ch_", N_ORPHAN_CHARGES), "type": "charge",
+        "created": pd.Timestamp(START, tz="UTC") + pd.to_timedelta(rng.integers(0, span, size=N_ORPHAN_CHARGES), unit="s"),
+        "amount_cents": o_amount,
+        "fee_cents": (o_amount * STRIPE_PCT + STRIPE_FIXED_CENTS).round().astype(int),
+        "description": [f"Order #{9000 + i}" for i in range(10)] + [None] * 5})
+
+    # refunds: only for orders that were paid through Stripe
+    cid = dict(zip(pay["order_id"], charges["charge_id"]))
+    r = refunds_df[refunds_df["order_id"].isin(list(cid))]
+    refund_rows = pd.DataFrame({"charge_id": r["order_id"].map(cid).to_numpy(), "type": "refund",
+                                "created": pd.to_datetime(r["created_at"], utc=True).to_numpy(),
+                                "amount_cents": -(r["amount"] * 100).round().astype(int).to_numpy(),
+                                "fee_cents": 0,
+                                "description": ("Refund order #" + r["order_id"].astype(str)).to_numpy()})
+
+    # duplicate events (webhook replays) of ~1% of charges
+    dup = charges.iloc[np.flatnonzero(rng.random(len(charges)) < P_DUPLICATE)].copy()
+    dup["created"] = dup["created"] + pd.to_timedelta(rng.integers(1, 30, size=len(dup)), unit="s")
+
+    ev = pd.concat([charges, orphans, refund_rows, dup], ignore_index=True)
+    ev["created"] = pd.to_datetime(ev["created"], utc=True)
+    ev = ev.sort_values("created").reset_index(drop=True)
+    ev.insert(0, "event_id", fake_ids(rng, "evt_", len(ev)))
+    ev["net_cents"] = ev["amount_cents"] - ev["fee_cents"]
+    ev["currency"], ev["status"] = "eur", "succeeded"
+    ev["created"] = ev["created"].dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    ev.to_csv(out_dir / "stripe_events.csv", index=False)
+
+    ch = ev[ev["type"] == "charge"]
+    print(f"wrote stripe_events.csv: {len(ev)} rows ({(ev['type'] == 'charge').sum()} charge events, "
+          f"{(ev['type'] == 'refund').sum()} refund events)")
+    print(f"planted: {len(dup)} duplicate events | {n_unpaid} orders with no charge | {N_ORPHAN_CHARGES} charges with no order")
+    print(f"fees: EUR {ev['fee_cents'].sum() / 100:,.0f} = {ev['fee_cents'].sum() / ch['amount_cents'].sum():.1%} of charged "
+          f"(duplicates included)")
+    month_local = pay["created_at"].str[:7].to_numpy()
+    month_utc = charges["created"].dt.strftime("%Y-%m").to_numpy()
+    print(f"charges booked in a different month in UTC than in Madrid: {(month_local != month_utc).sum()}")
+    return ev
+
 if __name__ == "__main__":
     rngs = make_rngs(SEED)
     daily = daily_orders(rngs["calendar"])
@@ -226,4 +294,5 @@ if __name__ == "__main__":
     if "--report" in sys.argv:
         report_22(customers, orders)
     orders_df, items_df = export_raw(customers, orders, rngs["export"])
-    export_refunds(orders_df, items_df, rngs["refunds"])
+    refunds_df = export_refunds(orders_df, items_df, rngs["refunds"])
+    export_stripe(orders_df, refunds_df, rngs["payments"])
