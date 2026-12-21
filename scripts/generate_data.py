@@ -133,6 +133,18 @@ FREE_SHIP_OVER, SHIP_FEE = 45.0, 5.90
 HOUR_W = np.array([0.8, 0.4, 0, 0, 0.2, 0.3, 0.8, 1.5, 2.5, 3.5, 4, 4.2,
                    4.5, 4.5, 4, 3.5, 3.5, 3.8, 4.2, 5, 5.5, 5.5, 4.5, 2.5])
 
+SOURCES = ["meta", "google", "organic", "direct", "email"]
+SOURCE_P = {   # acquisition channel of an order: first orders depend on what is in the basket
+    "planter":  [0.45, 0.15, 0.25, 0.15, 0.00],
+    "mug_gift": [0.15, 0.40, 0.30, 0.15, 0.00],
+    "other":    [0.30, 0.25, 0.25, 0.20, 0.00],
+    "repeat":   [0.05, 0.05, 0.00, 0.50, 0.40],
+}
+
+
+def pick_source(is_first, category, u):
+    cum = np.cumsum(SOURCE_P[category if is_first else "repeat"])
+    return SOURCES[min(int(np.searchsorted(cum, u, side="right")), len(SOURCES) - 1)]
 
 def export_raw(customers, orders, rng, out_dir=RAW_DIR):
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -148,7 +160,7 @@ def export_raw(customers, orders, rng, out_dir=RAW_DIR):
     n = len(orders)
     hours = rng.choice(24, size=n, p=HOUR_W / HOUR_W.sum())
     mins, secs = rng.integers(0, 60, size=n), rng.integers(0, 60, size=n)
-
+    u = rng.random(n)
     order_rows, item_rows, line_no = [], [], 1
     for i, o in enumerate(orders.itertuples()):
         d = o.order_date
@@ -168,7 +180,8 @@ def export_raw(customers, orders, rng, out_dir=RAW_DIR):
                            "customer_id": o.customer_id, "created_at": ts.isoformat(),
                            "shipping_country": country_of[o.customer_id], "currency": "EUR",
                            "subtotal": subtotal, "shipping_charged": shipping,
-                           "total": round(subtotal + shipping, 2)})
+                           "total": round(subtotal + shipping, 2),
+                           "utm_source": pick_source(o.is_first_order, basket_category(o.skus), u[i])}) 
 
     orders_df, items_df = pd.DataFrame(order_rows), pd.DataFrame(item_rows)
     cust[["customer_id", "email", "country", "first_order_date"]].rename(
@@ -178,6 +191,7 @@ def export_raw(customers, orders, rng, out_dir=RAW_DIR):
     print(f"wrote {out_dir}/: customers {len(cust)}, orders {len(orders_df)}, order_items {len(items_df)}")
     print(f"merchandise EUR {orders_df['subtotal'].sum():,.0f} | shipping charged EUR {orders_df['shipping_charged'].sum():,.0f}"
           f" | free-shipping orders {(orders_df['shipping_charged'] == 0).mean():.0%}")
+    print("orders by source:", orders_df["utm_source"].value_counts(normalize=True).round(2).to_dict())
     return orders_df, items_df
 
 # ---------- step 2.4: Shopify refunds ----------
@@ -348,6 +362,61 @@ def export_ads(orders_df, rng, out_dir=RAW_DIR):
     print(f"monthly ad spend: avg EUR {by_m.mean():,.0f} | Aug 2025 EUR {by_m[pd.Period('2025-08')]:,.0f} | "
           f"Dec 2025 EUR {by_m[pd.Period('2025-12')]:,.0f}")
 
+# ---------- step 2.7: carrier invoices ----------
+COUNTRY_MULT = {"ES": 1.0, "FR": 1.5, "DE": 1.6}          # every other country: 2.0
+BANDS_ES = [(1.0, 5.5), (2.0, 5.6), (5.0, 9.8), (10.0, 14.0), (25.0, 22.0)]   # (max_kg, EUR), Spain base cost
+
+
+def carrier_base(kg):
+    return next(cost for max_kg, cost in BANDS_ES if kg <= max_kg)
+
+
+def export_carrier_invoices(orders_df, items_df, rng, out_dir=RAW_DIR):
+    inv_dir = out_dir / "carrier_invoices"
+    inv_dir.mkdir(exist_ok=True)
+    for f in inv_dir.glob("*.csv"):
+        f.unlink()                                          # no stale files from earlier runs
+
+    weight = {p.sku: p.weight_kg for p in PRODUCTS}
+    kg = (items_df["sku"].map(weight) * items_df["quantity"]).groupby(items_df["order_id"]).sum()
+    s = orders_df[["order_id", "order_name", "shipping_country", "shipping_charged", "created_at"]].copy()
+    s["kg"] = s["order_id"].map(kg)
+
+    # shipped the next day; weekends roll to Monday. Shipments after the export date aren't invoiced yet
+    ship = pd.to_datetime(s["created_at"].str[:10]) + pd.Timedelta(days=1)
+    s["ship_date"] = ship + pd.to_timedelta(np.where(ship.dt.day_of_week == 5, 2, np.where(ship.dt.day_of_week == 6, 1, 0)), unit="D")
+    n_all = len(s)
+    s = s[s["ship_date"] <= pd.Timestamp(END)].copy()
+    s["invoice_month"] = s["ship_date"].dt.strftime("%Y-%m")
+    s["carrier"] = np.where((s["shipping_country"] == "ES") & (s["kg"] <= 2.0), "correos", "seur")
+
+    fuel = {(c, m): rng.uniform(0, 0.06) for c in ("correos", "seur")
+            for m in pd.period_range(START, END, freq="M").strftime("%Y-%m")}   # monthly fuel surcharge
+    base = s["kg"].map(carrier_base) * s["shipping_country"].map(COUNTRY_MULT).fillna(2.0)
+    surcharge = 1 + pd.Series([fuel[k] for k in zip(s["carrier"], s["invoice_month"])], index=s.index)
+    s["amount_eur"] = (base * surcharge * rng.lognormal(0, 0.03, size=len(s))).round(2)
+    s["billed_weight_kg"] = np.ceil(s["kg"] * 2) / 2
+    digits = rng.integers(10**11, 10**12, size=len(s))
+    s["tracking_number"] = np.where(s["carrier"] == "correos", "PQ", "SR") + pd.Series(digits, index=s.index).astype(str)
+    assert s["tracking_number"].is_unique
+
+    s["ship_date"] = s["ship_date"].dt.strftime("%Y-%m-%d")
+    out = s.rename(columns={"order_name": "reference", "shipping_country": "destination_country"})[
+        ["carrier", "invoice_month", "tracking_number", "ship_date", "reference",
+         "destination_country", "billed_weight_kg", "amount_eur"]]
+    n_files = 0
+    for (carrier, month), grp in out.groupby(["carrier", "invoice_month"]):
+        grp.to_csv(inv_dir / f"{carrier}_{month}.csv", index=False)
+        n_files += 1
+
+    cost, charged = s["amount_eur"].sum(), s["shipping_charged"].sum()
+    merch = orders_df.loc[orders_df["order_id"].isin(s["order_id"]), "subtotal"].sum()
+    print(f"wrote carrier_invoices/: {n_files} files, {len(out)} shipments ({n_all - len(out)} orders not invoiced yet)")
+    print(f"carrier cost EUR {cost:,.0f} | charged to customers EUR {charged:,.0f} | "
+          f"net shipping EUR {cost - charged:,.0f} = {(cost - charged) / merch:.1%} of merchandise")
+    print("shipments by carrier:", out["carrier"].value_counts().to_dict())
+    return out
+
 if __name__ == "__main__":
     rngs = make_rngs(SEED)
     daily = daily_orders(rngs["calendar"])
@@ -359,3 +428,4 @@ if __name__ == "__main__":
     export_stripe(orders_df, refunds_df, rngs["payments"])
     export_cogs_sheet()
     export_ads(orders_df, rngs["ads"])
+    export_carrier_invoices(orders_df, items_df, rngs["carrier"])
