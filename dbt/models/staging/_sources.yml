@@ -1,0 +1,16 @@
+version: 2
+
+sources:
+  - name: raw
+    schema: raw
+    description: Raw CSV exports loaded by scripts/load_duckdb.py (all text). FICTIONAL data.
+    tables:
+      - name: shopify_customers
+      - name: shopify_orders
+      - name: shopify_order_items
+      - name: shopify_refunds
+      - name: stripe_events
+      - name: gsheet_product_costs
+      - name: meta_ads_daily
+      - name: google_ads_daily
+      - name: carrier_invoices

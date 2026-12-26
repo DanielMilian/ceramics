@@ -1,0 +1,7 @@
+argila:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: ../data/argila.duckdb     # relative to the dbt/ folder: run dbt from inside dbt/
+      threads: 1
