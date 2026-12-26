@@ -50,3 +50,49 @@ models:
           - accepted_values:
               arguments:
                 values: [damaged_in_transit, changed_mind, not_as_described]
+
+  - name: stg_stripe__charges
+    columns:
+      - name: charge_id
+        data_tests: [unique, not_null]
+      - name: order_id
+        data_tests:
+          # known planted problems: warn (visible), don't fail the build
+          - not_null:
+              config:
+                severity: warn
+          - relationships:
+              arguments:
+                to: ref('stg_shopify__orders')
+                field: order_id
+              config:
+                severity: warn
+
+  - name: stg_stripe__refunds
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+      - name: charge_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_stripe__charges')
+                field: charge_id
+
+  - name: stg_carrier__shipments
+    columns:
+      - name: tracking_number
+        data_tests: [unique, not_null]
+      - name: order_name
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_shopify__orders')
+                field: order_name
+      - name: carrier
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [correos, seur]

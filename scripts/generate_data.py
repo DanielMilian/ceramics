@@ -266,7 +266,7 @@ def export_stripe(orders_df, refunds_df, rng, out_dir=RAW_DIR):
         "created": pd.Timestamp(START, tz="UTC") + pd.to_timedelta(rng.integers(0, span, size=N_ORPHAN_CHARGES), unit="s"),
         "amount_cents": o_amount,
         "fee_cents": (o_amount * STRIPE_PCT + STRIPE_FIXED_CENTS).round().astype(int),
-        "description": [f"Order #{9000 + i}" for i in range(10)] + [None] * 5})
+        "description": [f"Order #{99000 + i}" for i in range(10)] + [None] * 5})
 
     # refunds: only for orders that were paid through Stripe
     cid = dict(zip(pay["order_id"], charges["charge_id"]))
