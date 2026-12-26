@@ -4,6 +4,49 @@ models:
   - name: stg_shopify__customers
     columns:
       - name: customer_id
+        data_tests: [unique, not_null]
+
+  - name: stg_shopify__orders
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: customer_id
         data_tests:
-          - unique
           - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_shopify__customers')
+                field: customer_id
+      - name: utm_source
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [meta, google, organic, direct, email]
+
+  - name: stg_shopify__order_items
+    columns:
+      - name: line_item_id
+        data_tests: [unique, not_null]
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_shopify__orders')
+                field: order_id
+
+  - name: stg_shopify__refunds
+    columns:
+      - name: refund_id
+        data_tests: [unique, not_null]
+      - name: line_item_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_shopify__order_items')
+                field: line_item_id
+      - name: reason
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [damaged_in_transit, changed_mind, not_as_described]
