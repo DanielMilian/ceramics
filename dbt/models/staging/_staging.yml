@@ -96,3 +96,25 @@ models:
           - accepted_values:
               arguments:
                 values: [correos, seur]
+
+
+  - name: stg_ads__daily
+    columns:
+      - name: spend_eur
+        data_tests: [not_null]
+      - name: channel
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [meta, google]
+
+  - name: stg_gsheet__product_costs
+    columns:
+      - name: product_key
+        data_tests: [unique, not_null]
+      - name: unit_cost_eur
+        data_tests:
+          # known planted problem (blank cost): visible, doesn't fail the build
+          - not_null:
+              config:
+                severity: warn
