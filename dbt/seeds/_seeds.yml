@@ -1,0 +1,26 @@
+version: 2
+
+seeds:
+  - name: product_catalog
+    description: Product master data - maps the names used by each system to one SKU, plus weight and category.
+    config:
+      column_types:
+        sku: varchar
+        weight_kg: decimal(5, 1)
+    columns:
+      - name: sku
+        data_tests: [unique, not_null]
+      - name: sheet_key
+        data_tests: [unique, not_null]
+      - name: ad_name
+        data_tests: [unique, not_null]
+
+  - name: cost_overrides
+    description: Documented corrections to Marta's cost sheet (one row per fix, with the reason).
+    config:
+      column_types:
+        sku: varchar
+        unit_cost_eur: decimal(10, 2)
+    columns:
+      - name: sku
+        data_tests: [unique, not_null]

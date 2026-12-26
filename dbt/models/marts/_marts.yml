@@ -1,0 +1,14 @@
+version: 2
+
+models:
+  - name: dim_product
+    description: One row per product with price, corrected cost and the margin Marta's sheet implies.
+    columns:
+      - name: sku
+        data_tests:
+          - unique
+          - not_null
+      - name: unit_price
+        data_tests: [not_null]
+      - name: unit_cost_eur
+        data_tests: [not_null]
