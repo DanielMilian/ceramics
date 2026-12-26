@@ -1,0 +1,16 @@
+version: 2
+
+models:
+  - name: int_order_lines_costed
+    description: One row per order line with shipping, fees, refunds, COGS and ads allocated.
+    columns:
+      - name: line_item_id
+        data_tests: [unique, not_null]
+      - name: ads_eur
+        data_tests: [not_null]
+      - name: ship_eur
+        data_tests:
+          # only the last ~14 orders have no carrier invoice yet (known end-of-window gap)
+          - not_null:
+              config:
+                severity: warn

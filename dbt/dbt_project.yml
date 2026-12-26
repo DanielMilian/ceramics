@@ -25,3 +25,6 @@ models:
 seeds:
   argila:
     +schema: seeds
+
+vars:
+  reporting_end_date: "2026-11-01"   # orders from this date on are excluded from reporting (refunds/invoices incomplete)
