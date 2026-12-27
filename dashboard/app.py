@@ -104,3 +104,32 @@ if worst["is_loss_making"]:
     fig.update_layout(title="Where the money goes, per unit", yaxis_tickprefix="€", height=380,
                       margin=dict(t=50, b=10))
     st.plotly_chart(fig)
+
+
+# ---------------- repeat customers ----------------
+st.subheader("Do customers come back?")
+ret = load("mart_customer_retention")
+GROUPS = {"mug_gift": "Mug or gift set", "other": "Other products", "planter": "Planter"}
+totals = ret.groupby("first_category")[["customers", "repeat_customers"]].sum().loc[list(GROUPS)]
+rate = totals["repeat_customers"] / totals["customers"]
+overall = totals["repeat_customers"].sum() / totals["customers"].sum()
+
+fig = go.Figure(go.Bar(x=[GROUPS[g] for g in rate.index], y=rate, text=[f"{v:.0%}" for v in rate],
+                       textposition="outside", hoverinfo="skip",
+                       marker_color=["#2ca02c", "#9e9e9e", "#d62728"]))
+fig.update_layout(xaxis_title="What was in the first order", yaxis_tickformat=".0%",
+                  yaxis_range=[0, rate.max() * 1.2], height=340, margin=dict(t=10, b=10))
+st.plotly_chart(fig)
+st.markdown(f"Overall, **{overall:.0%}** of customers ordered again. After a mug or gift set it is "
+            f"**{rate['mug_gift']:.0%}**, after a planter only **{rate['planter']:.0%}**.")
+
+# ---------------- ads by channel ----------------
+st.subheader("What does €1 of ads bring back?")
+ch = load("mart_channel_roi").groupby("channel")[["profit_before_ads_eur", "ad_spend_eur"]].sum()
+back = ch["profit_before_ads_eur"] / ch["ad_spend_eur"]
+for col, channel in zip(st.columns(len(back)), back.index):
+    col.metric(f"{channel.title()} Ads", f"€{back[channel]:.2f}",
+               help=f"Spend: {eur(ch.loc[channel, 'ad_spend_eur'])}")
+    col.caption("Earns back more than it costs" if back[channel] >= 1 else "Earns back less than it costs")
+st.caption("Profit before ads from orders tagged with each channel, divided by its ad spend. "
+           "Tagging shows where an order came from, not that the ad caused it.")
