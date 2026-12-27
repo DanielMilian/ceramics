@@ -73,3 +73,34 @@ for col, label in [("sheet_margin_pct", "Spreadsheet says"), ("true_margin_pct",
 fig.update_layout(yaxis_tickformat=".0%", yaxis_rangemode="tozero", height=320, margin=dict(t=10, b=10),
                   legend=dict(orientation="h", y=1.15))
 st.plotly_chart(fig)
+
+
+# ---------------- profit per product ----------------
+st.subheader("Which products make money?")
+by_product = products.sort_values("profit_per_unit_eur", ascending=False)   # worst ends up at the bottom
+fig = go.Figure(go.Bar(
+    x=by_product["profit_per_unit_eur"], y=by_product["title"], orientation="h",
+    marker_color=["#d62728" if loss else "#9e9e9e" for loss in by_product["is_loss_making"]],
+    text=[f"€{v:,.2f}" for v in by_product["profit_per_unit_eur"]], textposition="auto",
+    hovertemplate="%{y}: €%{x:,.2f} per unit<extra></extra>"))
+fig.update_layout(xaxis_title="Profit per unit sold", xaxis_tickprefix="€", yaxis_autorange="reversed",
+                  height=420, margin=dict(t=10, b=10))
+st.plotly_chart(fig)
+
+worst = by_product.iloc[-1]
+rank = int((products["revenue_eur"] > worst["revenue_eur"]).sum()) + 1
+if worst["is_loss_making"]:
+    st.error(f"**{worst['title']}** is your number {rank} product by sales ({worst['revenue_share']:.0%}), "
+             f"and you lose **€{-worst['profit_per_unit_eur']:.2f}** on every one you sell.")
+
+    steps = {"Sale price": "revenue_eur", "Refunds": "refund_eur", "Product cost": "cogs_eur",
+             "Shipping": "ship_eur", "Card fees": "fee_eur", "Ads": "ads_eur"}
+    values = [worst[c] / worst["units"] * (1 if c == "revenue_eur" else -1) for c in steps.values()]
+    values.append(worst["profit_eur"] / worst["units"])
+    fig = go.Figure(go.Waterfall(
+        x=[*steps, "What is left"], y=values, measure=["absolute"] + ["relative"] * 5 + ["total"],
+        text=[f"{'-' if v < 0 else ''}€{abs(v):.2f}" for v in values], textposition="outside",
+        decreasing=dict(marker_color="#d62728"), totals=dict(marker_color="#555555"), hoverinfo="skip"))
+    fig.update_layout(title="Where the money goes, per unit", yaxis_tickprefix="€", height=380,
+                      margin=dict(t=50, b=10))
+    st.plotly_chart(fig)
