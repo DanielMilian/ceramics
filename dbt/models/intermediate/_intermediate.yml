@@ -14,3 +14,11 @@ models:
           - not_null:
               config:
                 severity: warn
+
+  - name: int_customer_repeat
+    description: One row per customer, first-order facts and repeat outcome (ML input).
+    columns:
+      - name: customer_id
+        data_tests: [unique, not_null]
+      - name: first_category
+        data_tests: [not_null]
