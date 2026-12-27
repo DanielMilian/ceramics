@@ -28,3 +28,10 @@ seeds:
 
 vars:
   reporting_end_date: "2026-11-01"   # orders from this date on are excluded from reporting (refunds/invoices incomplete)
+  # action card assumptions (same values as spec/check_insights.py)
+  ad_shift_eur: 600
+  ad_marginal_efficiency: 0.5
+  old_free_shipping_eur: 45
+  new_free_shipping_eur: 60
+  threshold_keep_share: 0.85
+  shipping_fee_eur: 5.90

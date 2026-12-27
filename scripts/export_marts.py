@@ -17,7 +17,8 @@ TABLES = [
     "mart_customer_retention",
     "mart_channel_roi",
     "dim_product",
-]
+    "mart_action_card",
+    ]
 
 OUT.mkdir(parents=True, exist_ok=True)
 con = duckdb.connect(str(DB), read_only=True)

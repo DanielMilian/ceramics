@@ -20,7 +20,10 @@ roi = {r[0]: r[1] for r in q("""select channel, sum(profit_before_ads_eur) / sum
                                 from marts.mart_channel_roi group by 1""")}
 n_orders, n_months = q("select (select count(*) from marts.fct_orders), (select count(*) from marts.mart_monthly_kpis)")[0]
 
+card = q("select total_gain_eur from marts.mart_action_card")[0][0]
+
 checks = [
+    ("Action card about +1,100 EUR/month (1,000..1,200)", 1000 <= card <= 1200),
     ("fct_orders has 8,078 orders", n_orders == 8078),
     ("17 reporting months (Jun 2025 - Oct 2026)", n_months == 17),
     ("Planter L is #1 by revenue", max(prod.values(), key=lambda r: r[3])[0] == "PLT-L"),

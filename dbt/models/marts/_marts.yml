@@ -56,3 +56,9 @@ models:
                 values: [meta, google]
       - name: ad_spend_eur
         data_tests: [not_null]
+
+  - name: mart_action_card
+    description: Estimated monthly gain of the action card (assumption-based).
+    columns:
+      - name: total_gain_eur
+        data_tests: [not_null]
