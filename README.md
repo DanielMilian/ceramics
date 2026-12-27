@@ -1,5 +1,9 @@
 # Argila Studio: your numbers in one place
 
+**[Open the live dashboard](https://argila-studio.streamlit.app/)**
+
+![Argila Studio dashboard with fictional data](docs/argila_dashboard.png)
+
 > **All data in this project is FICTIONAL.** Argila Studio is an invented ceramics shop.
 
 Marta sells handmade ceramics in Gràcia, Barcelona. Her margin looks high, but she is always short of cash. This project joins her five data sources to show where the money goes.
@@ -11,7 +15,7 @@ Marta sells handmade ceramics in Gràcia, Barcelona. Her margin looks high, but 
 
 **Sources:** Shopify, Stripe, a product-cost sheet, Meta and Google Ads, carrier invoices.
 
-**Pipeline:** Python generator → DuckDB → dbt (with tests) → Parquet → Streamlit (in progress)
+**Pipeline:** Python generator → DuckDB → dbt (with tests) → Parquet → Streamlit 
 
 ## Run it
 
@@ -33,6 +37,7 @@ The build ends with 5 expected warnings: data problems planted on purpose.
 | `scripts/` | Data generator, loader, Parquet export |
 | `dbt/` | Staging, intermediate and mart models |
 | `data/marts/` | Committed tables that the dashboard reads |
+| `dashboard/` | Streamlit app |
 
 ## Limits
 The effect of ad spend is an assumption, not measured: the fictional ads do not drive orders.
