@@ -133,3 +133,24 @@ for col, channel in zip(st.columns(len(back)), back.index):
     col.caption("Earns back more than it costs" if back[channel] >= 1 else "Earns back less than it costs")
 st.caption("Profit before ads from orders tagged with each channel, divided by its ad spend. "
            "Tagging shows where an order came from, not that the ad caused it.")
+
+
+# ---------------- action card ----------------
+st.subheader("What to do next")
+card = load("mart_action_card").iloc[0]
+with st.container(border=True):
+    st.metric("Estimated extra profit per month", f"about +€{round(card['total_gain_eur'], -2):,.0f}")
+    st.markdown(
+        f"1. Move **€{card['ad_shift_eur']:,.0f} a month** of ads from planters to mugs and gift sets "
+        f"(about +€{card['ad_shift_gain_eur']:,.0f}).\n"
+        f"2. Raise free shipping on planter orders from **€{card['old_free_shipping_eur']:.0f}** to "
+        f"**€{card['new_free_shipping_eur']:.0f}** (about +€{card['threshold_gain_eur']:,.0f})."
+    )
+    st.caption(
+        f"This is an ESTIMATE, not a measured result. It assumes each extra ad euro on mugs and gifts works "
+        f"{card['ad_marginal_efficiency']:.0%} as well as today's average, and that "
+        f"{card['threshold_keep_share']:.0%} of affected customers still buy. Test it for a month first."
+    )
+
+st.caption("All data is fictional. Profit is before rent, salaries and taxes. "
+           "Orders not yet invoiced by the carrier and the most recent weeks are left out of the profit figures.")
