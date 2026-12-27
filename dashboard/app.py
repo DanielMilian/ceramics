@@ -80,7 +80,7 @@ st.subheader("Which products make money?")
 by_product = products.sort_values("profit_per_unit_eur", ascending=False)   # worst ends up at the bottom
 fig = go.Figure(go.Bar(
     x=by_product["profit_per_unit_eur"], y=by_product["title"], orientation="h",
-    marker_color=["#d62728" if loss else "#9e9e9e" for loss in by_product["is_loss_making"]],
+    marker_color=["#d62728" if loss else "#9e9e9e" for loss in by_product["is_loss_making"]], 
     text=[f"€{v:,.2f}" for v in by_product["profit_per_unit_eur"]], textposition="auto",
     hovertemplate="%{y}: €%{x:,.2f} per unit<extra></extra>"))
 fig.update_layout(xaxis_title="Profit per unit sold", xaxis_tickprefix="€", yaxis_autorange="reversed",
