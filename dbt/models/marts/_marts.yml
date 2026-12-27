@@ -12,3 +12,47 @@ models:
         data_tests: [not_null]
       - name: unit_cost_eur
         data_tests: [not_null]
+
+  - name: fct_orders
+    description: One row per order with all allocated costs and customer history.
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: customer_order_number
+        data_tests: [not_null]
+
+  - name: mart_product_profit
+    description: Profit per product in the reporting window.
+    columns:
+      - name: sku
+        data_tests: [unique, not_null]
+      - name: profit_eur
+        data_tests: [not_null]
+
+  - name: mart_monthly_kpis
+    description: Monthly revenue, true vs sheet margin, ad share and repeat share.
+    columns:
+      - name: month
+        data_tests: [unique, not_null]
+      - name: true_margin_pct
+        data_tests: [not_null]
+
+  - name: mart_customer_retention
+    description: Repeat-customer rate by first-order month and first-basket category.
+    columns:
+      - name: first_category
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [mug_gift, planter, other]
+
+  - name: mart_channel_roi
+    description: Profit before ads per EUR 1 of ad spend, by channel and month.
+    columns:
+      - name: channel
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [meta, google]
+      - name: ad_spend_eur
+        data_tests: [not_null]
