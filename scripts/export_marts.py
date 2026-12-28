@@ -18,6 +18,8 @@ TABLES = [
     "mart_channel_roi",
     "dim_product",
     "mart_action_card",
+    "mart_email_list",
+    "mart_email_summary",
     ]
 
 OUT.mkdir(parents=True, exist_ok=True)
