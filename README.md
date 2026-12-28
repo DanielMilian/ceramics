@@ -17,6 +17,13 @@ Marta sells handmade ceramics in Gràcia, Barcelona. Her margin looks high, but 
 
 **Pipeline:** Python generator → DuckDB → dbt (with tests) → Parquet → Streamlit 
 
+## Machine learning: who to email, and when
+- **When:** second orders typically arrive about 68 days after the first (Kaplan-Meier, `scripts/reorder_timing.py`), so the reminder window is day 46 to 104.
+- **Who:** a logistic regression was tested on newer customers against a one-line rule (repeat rate by first basket). AUC 0.670 vs 0.676, so the rule is used (`scripts/propensity.py`).
+- **Output:** a precomputed list in `data/marts/`, built by `make all`. No paid API calls.
+
+The data is synthetic, so the model can only find patterns the generator created. The effect of a reminder email is not measured.
+
 ## Run it
 
 Requires Python 3.12 and `make`.

@@ -123,6 +123,35 @@ st.plotly_chart(fig)
 st.markdown(f"Overall, **{overall:.0%}** of customers ordered again. After a mug or gift set it is "
             f"**{rate['mug_gift']:.0%}**, after a planter only **{rate['planter']:.0%}**.")
 
+# ---------------- reminder list ----------------
+st.subheader("Who should get a reminder this week?")
+summary = load("mart_email_summary")
+emails = load("mart_email_list").sort_values(["chance", "customer_id"], ascending=[False, True])
+emails["first_basket"] = emails["first_category"].map(GROUPS)
+emails["chance_pct"] = emails["chance"] * 100
+week = emails[emails["new_this_week"]]
+start, end_day = summary["window_start_day"].iloc[0], summary["window_end_day"].iloc[0]
+
+c1, c2 = st.columns(2)
+c1.metric("New this week", f"{len(week):,}")
+c2.metric("Still in the reminder window", f"{len(emails):,}")
+st.markdown(f"Customers who ordered once, **{start} to {end_day} days ago**. Start at the top: "
+            "they are the most likely to order again.")
+
+COLUMNS = ["customer_id", "first_basket", "first_order_date", "days_since_order", "chance_pct"]
+st.dataframe(week[COLUMNS], hide_index=True, height=300, column_config={
+    "customer_id": st.column_config.NumberColumn("Customer", format="%d"),
+    "first_basket": "First order",
+    "first_order_date": st.column_config.DateColumn("Ordered on", format="D MMM YYYY"),
+    "days_since_order": "Days ago",
+    "chance_pct": st.column_config.NumberColumn("Chance they order again", format="%.0f%%"),
+})
+st.download_button(f"Download all {len(emails)} (CSV)", emails[COLUMNS].to_csv(index=False),
+                   "reminder_list.csv", "text/csv")
+st.caption(f"Data as of {summary['as_of_date'].iloc[0]:%d %B %Y}. The chance depends on what was in the "
+           "first order; a machine learning model was tested and did not do better than this simple rule. "
+           "Whether a reminder email adds sales has not been measured.")
+
 # ---------------- ads by channel ----------------
 st.subheader("What does €1 of ads bring back?")
 ch = load("mart_channel_roi").groupby("channel")[["profit_before_ads_eur", "ad_spend_eur"]].sum()

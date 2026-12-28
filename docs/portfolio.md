@@ -17,5 +17,8 @@ One page that joins shop sales, card payments, product costs, ad spend and carri
 
 The estimate rests on stated assumptions and has not been tested.
 
+## Who to email next
+The page also lists one-time buyers who are due for a reminder. I tested a machine learning model against a one-line rule; the rule did just as well, so the page uses the rule.
+
 ## For your shop
 Your numbers in one place, updated every morning, for a fixed price.
